@@ -1,0 +1,7 @@
+# Ignorar arquivos de dados (Excel e PDF)
+*.xlsx
+*.pdf
+
+# Ignorar pastas temporárias do Python
+__pycache__/
+.venv/
