@@ -1,498 +1,133 @@
 import pdfplumber
 import re
 import pandas as pd
-
-# Nome exato do seu arquivo
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-
-print(f"Iniciando a leitura do arquivo: {pdf_path}...")
-
-with pdfplumber.open(pdf_path) as pdf:
-    for i, pagina in enumerate(pdf.pages):
-        texto = pagina.extract_text()
-        
-        if texto:
-            # Encontramos todos os blocos de dados na página
-            # Usamos findall ou finditer para capturar todas as ocorrências
-            ccs = re.findall(r"C\.Custo:\s*(.*)", texto)
-            nomes = re.findall(r"Empr\.:\s*(.*)", texto)
-            cargos = re.findall(r"Cargo:\s*(.*)", texto)
-            salarios = re.findall(r"Salário:\s*([\d.,]+)", texto)
-            admissoes = re.findall(r"Adm:\s*(\d{2}/\d{2}/\d{4})", texto)
-
-            # Criamos as linhas baseadas na quantidade de nomes encontrados
-            for j in range(len(nomes)):
-                dados_finais.append({
-                    "Centro de Custo": ccs[j].strip() if j < len(ccs) else "Verificar PDF",
-                    "Nome do Empregado": nomes[j].strip() if j < len(nomes) else "Não encontrado",
-                    "Cargo": cargos[j].strip() if j < len(cargos) else "Não encontrado",
-                    "Salário": salarios[j].strip() if j < len(salarios) else "0,00",
-                    "Data de Admissão": admissoes[j] if j < len(admissoes) else "00/00/0000"
-                })
-            print(f"Página {i+1} processada. Encontrados {len(nomes)} funcionários.")
-
-# Gerar o Excel
-df = pd.DataFrame(dados_finais)
-df.to_excel("Relatorio_Folha_Completo.xlsx", index=False)
-
-print("\nSucesso! Planilha 'Relatorio_Folha_Completo.xlsx' gerada.")
-import pdfplumber
-import re
-import pandas as pd
-
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-cc_atual = "Não identificado" # Variável para guardar o CC atual
-
-print(f"Iniciando processamento de {pdf_path}...")
-
-with pdfplumber.open(pdf_path) as pdf:
-    for i, pagina in enumerate(pdf.pages):
-        texto = pagina.extract_text()
-        
-        if texto:
-            # Dividimos o texto em linhas para processar uma a uma
-            linhas = texto.split('\n')
-            
-            for linha in linhas:
-                # 1. Verifica se a linha atual define um NOVO Centro de Custo
-                busca_cc = re.search(r"C\.Custo:\s*(.*)", linha)
-                if busca_cc:
-                    cc_atual = busca_cc.group(1).strip()
-                
-                # 2. Verifica se a linha atual contém um funcionário (usando Empr. como gatilho)
-                if "Empr.:" in linha:
-                    # Capturamos os dados daquela linha específica ou das próximas
-                    # Nota: O RegEx abaixo busca os padrões dentro da mesma linha ou contexto
-                    nome = re.search(r"Empr\.:\s*(.*?)(?=Cargo:|Salário:|Adm:|$)", linha)
-                    cargo = re.search(r"Cargo:\s*(.*?)(?=Salário:|Adm:|$)", linha)
-                    salario = re.search(r"Salário:\s*([\d.,]+)", linha)
-                    admissao = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual, # Usa o último CC encontrado
-                        "Nome do Empregado": nome.group(1).strip() if nome else "Não encontrado",
-                        "Cargo": cargo.group(1).strip() if cargo else "Não encontrado",
-                        "Salário": salario.group(1).strip() if salario else "0,00",
-                        "Data de Admissão": admissao.group(1) if admissao else "00/00/0000"
-                    })
-
-# Gerar o Excel
-df = pd.DataFrame(dados_finais)
-df.to_excel("Relatorio_Folha_Por_CC.xlsx", index=False)
-
-print(f"\nConcluído! {len(dados_finais)} registros organizados por Centro de Custo.")
-import pdfplumber
-import re
-import pandas as pd
-
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-
-# Variáveis temporárias para guardar os dados enquanto "varremos" o PDF
-cc_atual = ""
-nome_atual = ""
-cargo_atual = ""
-salario_atual = ""
-adm_atual = ""
-
-print(f"Processando arquivo...")
-
-with pdfplumber.open(pdf_path) as pdf:
-    for pagina in pdf.pages:
-        texto = pagina.extract_text()
-        if not texto: continue
-        
-        for linha in texto.split('\n'):
-            # 1. Identifica o Centro de Custo (Cabeçalho)
-            if "C.Custo:" in linha:
-                cc_atual = linha.split("C.Custo:")[1].strip()
-                continue # Pula para a próxima linha
-
-            # 2. Identifica o Nome do Empregado
-            if "Empr.:" in linha:
-                nome_atual = linha.split("Empr.:")[1].strip()
-            
-            # 3. Identifica o Cargo
-            if "Cargo:" in linha:
-                cargo_atual = linha.split("Cargo:")[1].strip()
-
-            # 4. Identifica o Salário
-            if "Salário:" in linha:
-                # Pega apenas os números e pontos/vírgulas
-                busca_sal = re.search(r"Salário:\s*([\d.,]+)", linha)
-                salario_atual = busca_sal.group(1) if busca_sal else "0,00"
-
-            # 5. Identifica a Admissão (Geralmente é o último dado do bloco)
-            if "Adm:" in linha:
-                busca_adm = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-                adm_atual = busca_adm.group(1) if busca_adm else ""
-                
-                # AGORA SIM: Quando achamos a Admissão, entendemos que o bloco do funcionário acabou
-                # e salvamos tudo o que coletamos até aqui na lista final.
-                if nome_atual:
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome do Empregado": nome_atual,
-                        "Cargo": cargo_atual,
-                        "Salário": salario_atual,
-                        "Data de Admissão": adm_atual
-                    })
-                    # Limpamos os dados temporários para o próximo funcionário (exceto o CC)
-                    nome_atual = cargo_atual = salario_atual = adm_atual = ""
-
-# Salva no Excel
-df = pd.DataFrame(dados_finais)
-df.to_excel("Folha_Final_Organizada.xlsx", index=False)
-
-print(f"Sucesso! Gerados {len(dados_finais)} registros no Excel.")
-import pdfplumber
-import re
-import pandas as pd
-
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-
-cc_atual = ""
-nome_atual = ""
-cargo_atual = ""
-salario_atual = ""
-adm_atual = ""
-
-print(f"Processando e limpando dados...")
-
-with pdfplumber.open(pdf_path) as pdf:
-    for pagina in pdf.pages:
-        texto = pagina.extract_text()
-        if not texto: continue
-        
-        for linha in texto.split('\n'):
-            # 1. Centro de Custo
-            if "C.Custo:" in linha:
-                cc_atual = linha.split("C.Custo:")[1].strip()
-
-            # 2. Nome do Empregado (Para antes de 'Situação')
-            if "Empr.:" in linha:
-                parte_nome = linha.split("Empr.:")[1]
-                # Se a palavra 'Situação' existir na linha, corta o que vem depois dela
-                nome_atual = parte_nome.split("Situação")[0].strip()
-            
-            # 3. Cargo (Para antes de 'C.B.O:')
-            if "Cargo:" in linha:
-                parte_cargo = linha.split("Cargo:")[1]
-                # Se a palavra 'C.B.O:' existir na linha, corta o que vem depois dela
-                cargo_atual = parte_cargo.split("C.B.O:")[0].strip()
-
-            # 4. Salário
-            if "Salário:" in linha:
-                busca_sal = re.search(r"Salário:\s*([\d.,]+)", linha)
-                salario_atual = busca_sal.group(1) if busca_sal else "0,00"
-
-            # 5. Admissão (Gatilho para salvar o funcionário)
-            if "Adm:" in linha:
-                busca_adm = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-                adm_atual = busca_adm.group(1) if busca_adm else ""
-                
-                if nome_atual:
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome do Empregado": nome_atual,
-                        "Cargo": cargo_atual,
-                        "Salário": salario_atual,
-                        "Data de Admissão": adm_atual
-                    })
-                    # Limpa apenas os dados do funcionário, mantém o CC
-                    nome_atual = cargo_atual = salario_atual = adm_atual = ""
-
-# Salva no Excel
-df = pd.DataFrame(dados_finais)
-df.to_excel("Folha_Limpa_Final.xlsx", index=False)
-
-print(f"Sucesso! Planilha 'Folha_Limpa_Final.xlsx' gerada com os nomes e cargos filtrados.")
-import pdfplumber
-import re
-import pandas as pd
-
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-
-cc_atual = ""
-nome_atual = ""
-cargo_atual = ""
-
-with pdfplumber.open(pdf_path) as pdf:
-    for pagina in pdf.pages:
-        texto = pagina.extract_text()
-        if not texto: continue
-        
-        for linha in texto.split('\n'):
-            # 1. Centro de Custo
-            if "C.Custo:" in linha:
-                cc_atual = linha.split("C.Custo:")[1].strip()
-
-            # 2. Nome do Empregado (Corte em 'Situação')
-            if "Empr.:" in linha:
-                # Pega o que está depois de 'Empr.:' e antes de 'Situação'
-                conteudo_nome = linha.split("Empr.:")[1]
-                nome_atual = conteudo_nome.split("Situação")[0].strip()
-            
-            # 3. Cargo (Corte em 'C.B.O:')
-            if "Cargo:" in linha:
-                # Pega o que está depois de 'Cargo:' e antes de 'C.B.O:'
-                conteudo_cargo = linha.split("Cargo:")[1]
-                cargo_atual = conteudo_cargo.split("C.B.O:")[0].strip()
-
-            # 4. Salário e Admissão
-            if "Salário:" in linha:
-                sal_match = re.search(r"Salário:\s*([\d.,]+)", linha)
-                salario_atual = sal_match.group(1) if sal_match else "0,00"
-                
-                adm_match = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-                if adm_match:
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome do Empregado": nome_atual,
-                        "Cargo": cargo_atual,
-                        "Salário": salario_atual,
-                        "Data de Admissão": adm_match.group(1)
-                    })
-                    # Limpa para o próximo
-                    nome_atual = cargo_atual = ""
-
-# Salva o arquivo (Lembre-se de fechar o Excel antes!)
-df = pd.DataFrame(dados_finais)
-df.to_excel("Folha_Final_Corrigida.xlsx", index=False)
-print("Arquivo 'Folha_Final_Corrigida.xlsx' gerado com sucesso!")
-import pdfplumber
-import re
-import pandas as pd
-
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-
-cc_atual = ""
-nome_atual = ""
-cargo_atual = ""
-
-print(f"Limpando e processando: {pdf_path}")
-
-with pdfplumber.open(pdf_path) as pdf:
-    for pagina in pdf.pages:
-        texto = pagina.extract_text()
-        if not texto: continue
-        
-        for linha in texto.split('\n'):
-            # 1. Captura e limpa o Centro de Custo
-            if "C.Custo:" in linha:
-                cc_atual = linha.split("C.Custo:")[1].strip()
-
-            # 2. Nome: Pega o que está entre 'Empr.:' e 'Situação:'
-            if "Empr.:" in linha:
-                # Divide em 'Empr.:', pega a segunda parte, e depois corta na 'Situação:'
-                conteudo_apos_empr = linha.split("Empr.:")[1]
-                nome_atual = conteudo_apos_empr.split("Situação:")[0].strip()
-            
-            # 3. Cargo: Pega o que está entre 'Cargo:' e 'C.B.O:'
-            if "Cargo:" in linha:
-                # Divide em 'Cargo:', pega a segunda parte, e depois corta no 'C.B.O:'
-                conteudo_apos_cargo = linha.split("Cargo:")[1]
-                cargo_atual = conteudo_apos_cargo.split("C.B.O:")[0].strip()
-
-            # 4. Salário e Admissão (Gatilho para salvar a linha)
-            if "Salário:" in linha:
-                sal_match = re.search(r"Salário:\s*([\d.,]+)", linha)
-                salario_atual = sal_match.group(1) if sal_match else "0,00"
-                
-                adm_match = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-                
-                if nome_atual:
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome do Empregado": nome_atual,
-                        "Cargo": cargo_atual,
-                        "Salário": salario_atual,
-                        "Data de Admissão": adm_match.group(1) if adm_match else "Não encontrada"
-                    })
-                    # Limpa apenas dados do funcionário para o próximo
-                    nome_atual = cargo_atual = ""
-
-# Gera o novo arquivo
-df = pd.DataFrame(dados_finais)
-df.to_excel("Folha_Final_Limpa.xlsx", index=False)
-
-print(f"Sucesso! {len(dados_finais)} registros limpos foram salvos em 'Folha_Final_Limpa.xlsx'.")
-import pdfplumber
-import re
-import pandas as pd
 import os
 
-# Configurações de nomes
-ARQUIVO_PDF = "Extrato Folha por CC_Centro Médico 022026.pdf"
-ARQUIVO_EXCEL_FINAL = "Folha_Final_Unica.xlsx"
+# Configurações
+ARQUIVO_PDF = "Extrato Folha por CC_Centro Médico 032026.pdf"
+ARQUIVO_EXCEL_FINAL = "Folha_Final_Corrigida.xlsx"
 
-# 1. FAXINA: Se o Excel já existir, o Python tenta deletar antes de começar
+# Faxina: Se o Excel já existir, deleta antes de começar
 if os.path.exists(ARQUIVO_EXCEL_FINAL):
     try:
         os.remove(ARQUIVO_EXCEL_FINAL)
     except PermissionError:
         print(f"ERRO: Feche o arquivo {ARQUIVO_EXCEL_FINAL} no Excel antes de rodar!")
+        exit(1)
 
 dados_finais = []
-cc_atual = ""
-
-print(f"Processando...")
-
-with pdfplumber.open(ARQUIVO_PDF) as pdf:
-    for pagina in pdf.pages:
-        texto = pagina.extract_text()
-        if not texto: continue
-        
-        for linha in texto.split('\n'):
-            # Centro de Custo
-            if "C.Custo:" in linha:
-                cc_atual = linha.split("C.Custo:")[1].strip()
-
-            # Nome (Corta entre 'Empr.:' e 'Situação:')
-            if "Empr.:" in linha:
-                nome_bruto = linha.split("Empr.:")[1]
-                nome_limpo = nome_bruto.split("Situação:")[0].strip()
-                
-            # Cargo (Corta entre 'Cargo:' e 'C.B.O:')
-            if "Cargo:" in linha:
-                cargo_bruto = linha.split("Cargo:")[1]
-                cargo_limpo = cargo_bruto.split("C.B.O:")[0].strip()
-
-            # Salário e Admissão (Gatilho de salvamento)
-            if "Salário:" in linha:
-                sal_match = re.search(r"Salário:\s*([\d.,]+)", linha)
-                adm_match = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-                
-                if 'nome_limpo' in locals():
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome": nome_limpo,
-                        "Cargo": cargo_limpo,
-                        "Salário": sal_match.group(1) if sal_match else "0,00",
-                        "Admissão": adm_match.group(1) if adm_match else ""
-                    })
-
-# Salva apenas UM arquivo
-df = pd.DataFrame(dados_finais)
-df.to_excel(ARQUIVO_EXCEL_FINAL, index=False)
-
-print(f"Pronto! Agora você tem apenas o arquivo: {ARQUIVO_EXCEL_FINAL}")
-import pdfplumber
-import re
-import pandas as pd
-import os
-
-# Configurações de nomes
-ARQUIVO_PDF = "Extrato Folha por CC_Centro Médico 022026.pdf"
-ARQUIVO_EXCEL_FINAL = "Folha_Final_Unica.xlsx"
-
-# 1. FAXINA: Se o Excel já existir, o Python tenta deletar antes de começar
-if os.path.exists(ARQUIVO_EXCEL_FINAL):
-    try:
-        os.remove(ARQUIVO_EXCEL_FINAL)
-    except PermissionError:
-        print(f"ERRO: Feche o arquivo {ARQUIVO_EXCEL_FINAL} no Excel antes de rodar!")
-
-dados_finais = []
-cc_atual = ""
-
-print(f"Processando...")
-
-with pdfplumber.open(ARQUIVO_PDF) as pdf:
-    for pagina in pdf.pages:
-        texto = pagina.extract_text()
-        if not texto: continue
-        
-        for linha in texto.split('\n'):
-            # Centro de Custo
-            if "C.Custo:" in linha:
-                cc_atual = linha.split("C.Custo:")[1].strip()
-
-            # Nome (Corta entre 'Empr.:' e 'Situação:')
-            if "Empr.:" in linha:
-                nome_bruto = linha.split("Empr.:")[1]
-                nome_limpo = nome_bruto.split("Situação:")[0].strip()
-                
-            # Cargo (Corta entre 'Cargo:' e 'C.B.O:')
-            if "Cargo:" in linha:
-                cargo_bruto = linha.split("Cargo:")[1]
-                cargo_limpo = cargo_bruto.split("C.B.O:")[0].strip()
-
-            # Salário e Admissão (Gatilho de salvamento)
-            if "Salário:" in linha:
-                sal_match = re.search(r"Salário:\s*([\d.,]+)", linha)
-                adm_match = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
-                
-                if 'nome_limpo' in locals():
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome": nome_limpo,
-                        "Cargo": cargo_limpo,
-                        "Salário": sal_match.group(1) if sal_match else "0,00",
-                        "Admissão": adm_match.group(1) if adm_match else ""
-                    })
-
-# Salva apenas UM arquivo
-df = pd.DataFrame(dados_finais)
-df.to_excel(ARQUIVO_EXCEL_FINAL, index=False)
-
-print(f"Pronto! Agora você tem apenas o arquivo: {ARQUIVO_EXCEL_FINAL}"
-      import pdfplumber
-import re
-import pandas as pd
-
-pdf_path = "Extrato Folha por CC_Centro Médico 022026.pdf"
-dados_finais = []
-
 cc_atual = ""
 nome_atual = ""
+adm_atual = ""
 cargo_atual = ""
+salario_atual = ""
 
-with pdfplumber.open(pdf_path) as pdf:
-    for pagina in pdf.pages:
+def limpar_nome(linha):
+    """Extrai o nome limpo da linha Empr.: removendo matrícula e tudo após 'Situa'."""
+    # Primeiro tenta pegar entre o número e 'Situa'
+    match = re.search(r'Empr\.:\s*\d+(.*?)Situa', linha)
+    if match:
+        return match.group(1).strip()
+    # Fallback: pega entre o número e o fim, removendo lixo
+    match = re.search(r'Empr\.:\s*\d+(.+)', linha)
+    if match:
+        nome = match.group(1).strip()
+        # Remove CPF, Adm, etc se ficaram colados
+        nome = re.split(r'\s+CPF:', nome)[0]
+        nome = re.split(r'\s+Adm:', nome)[0]
+        return nome.strip()
+    return ""
+
+def limpar_cargo(linha):
+    """Extrai o cargo limpo da linha Cargo: removendo código e C.B.O (ou variações OCR como CE.SB.O)."""
+    # Padrão flexível: C.B.O ou CE.SB.O ou outras variações OCR
+    match = re.search(r'Cargo:\s*\d+(.*?)C[E.]?\.?[SB]\.?[B.]?\.?O:', linha)
+    if match:
+        return match.group(1).strip()
+    # Fallback
+    match = re.search(r'Cargo:\s*\d+(.+)', linha)
+    if match:
+        cargo = match.group(1).strip()
+        cargo = re.split(r'C[E.]?\.?[SB]\.?[B.]?\.?O:', cargo)[0]
+        return cargo.strip()
+    return ""
+
+def extrair_salario(linha):
+    """Extrai o salário da linha Cargo/Salário com tolerância a encoding quebrado."""
+    # Usa curinga para 'Salário' (pode vir como Sal?rio, Salário, etc.)
+    match = re.search(r'Sal.rio:\s*([\d.,]+)', linha)
+    if match:
+        return match.group(1)
+    return ""
+
+def salvar_funcionario():
+    """Salva o funcionário atual na lista de dados."""
+    global nome_atual, cargo_atual, salario_atual, adm_atual
+    if nome_atual:
+        dados_finais.append({
+            "Centro de Custo": cc_atual,
+            "Nome do Empregado": nome_atual,
+            "Cargo": cargo_atual if cargo_atual else "Não informado",
+            "Salário": salario_atual if salario_atual else "0",
+            "Data de Admissão": adm_atual
+        })
+        # Limpa dados do funcionário para o próximo (mantém o CC)
+        nome_atual = cargo_atual = salario_atual = adm_atual = ""
+
+print(f"Processando: {ARQUIVO_PDF}")
+
+with pdfplumber.open(ARQUIVO_PDF) as pdf:
+    for num_pagina, pagina in enumerate(pdf.pages):
         texto = pagina.extract_text()
-        if not texto: continue
-        
+        if not texto:
+            continue
+
         for linha in texto.split('\n'):
             # 1. Centro de Custo
             if "C.Custo:" in linha:
                 cc_atual = linha.split("C.Custo:")[1].strip()
 
-            # 2. Nome do Empregado (Corte em 'Situação')
+            # 2. Nome e Admissão (estão na MESMA linha no PDF)
+            #    Formato: Empr.: 1027ALINE RODRIGUES VIEIRA Situação: ... Adm: 04/12/2025
             if "Empr.:" in linha:
-                # Pega o que está depois de 'Empr.:' e antes de 'Situação'
-                conteudo_nome = linha.split("Empr.:")[1]
-                nome_atual = conteudo_nome.split("Situação")[0].strip()
-            
-            # 3. Cargo (Corte em 'C.B.O:')
-            if "Cargo:" in linha:
-                # Pega o que está depois de 'Cargo:' e antes de 'C.B.O:'
-                conteudo_cargo = linha.split("Cargo:")[1]
-                cargo_atual = conteudo_cargo.split("C.B.O:")[0].strip()
+                # Se já tem um funcionário pendente sem Cargo (edge case de
+                # Empr sem Cargo na sequência), salva o anterior primeiro
+                if nome_atual and not cargo_atual:
+                    # Funcionário anterior não teve linha Cargo - salva mesmo assim
+                    salvar_funcionario()
 
-            # 4. Salário e Admissão
-            if "Salário:" in linha:
-                sal_match = re.search(r"Salário:\s*([\d.,]+)", linha)
-                salario_atual = sal_match.group(1) if sal_match else "0,00"
-                
-                adm_match = re.search(r"Adm:\s*(\d{2}/\d{2}/\d{4})", linha)
+                nome_limpo = limpar_nome(linha)
+                if nome_limpo:
+                    nome_atual = nome_limpo
+
+                # Admissão: está nesta mesma linha
+                adm_match = re.search(r'Adm:\s*(\d{2}/\d{2}/\d{4})', linha)
                 if adm_match:
-                    dados_finais.append({
-                        "Centro de Custo": cc_atual,
-                        "Nome do Empregado": nome_atual,
-                        "Cargo": cargo_atual,
-                        "Salário": salario_atual,
-                        "Data de Admissão": adm_match.group(1)
-                    })
-                    # Limpa para o próximo
-                    nome_atual = cargo_atual = ""
+                    adm_atual = adm_match.group(1)
 
-# Salva o arquivo (Lembre-se de fechar o Excel antes!)
+            # 3. Cargo e Salário (estão na MESMA linha no PDF)
+            #    Formato: Cargo: 7AUXILIAR ADMINISTRATIVO C.B.O:411005 Filial:1 Salário: 1.700,00
+            #    Variação OCR: CE.SB.O: em vez de C.B.O:
+            if "Cargo:" in linha and ("B.O:" in linha or "S.O:" in linha):
+                cargo_atual = limpar_cargo(linha)
+                sal = extrair_salario(linha)
+                if sal:
+                    salario_atual = sal
+
+                # A linha do Cargo/Salário é o ÚLTIMO dado do bloco do funcionário.
+                # Hora de salvar o registro.
+                salvar_funcionario()
+
+# Salva o último funcionário se ficou pendente
+salvar_funcionario()
+
+# Salva o arquivo Excel
 df = pd.DataFrame(dados_finais)
-df.to_excel("Folha_Final_Corrigida.xlsx", index=False)
-print("Arquivo 'Folha_Final_Corrigida.xlsx' gerado com sucesso!")
+df.to_excel(ARQUIVO_EXCEL_FINAL, index=False)
+
+print(f"Sucesso! {len(dados_finais)} registros salvos em '{ARQUIVO_EXCEL_FINAL}'.")
+print(f"\nResumo:")
+print(f"  Total de funcionários: {len(dados_finais)}")
+print(f"  Centros de custo: {df['Centro de Custo'].nunique()}")
+print(f"  Salários não encontrados: {len(df[df['Salário'] == '0'])}")
+print(f"  Admissões não encontradas: {len(df[df['Data de Admissão'] == ''])}")
