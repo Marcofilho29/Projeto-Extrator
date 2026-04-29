@@ -1,0 +1,5 @@
+*.xlsx
+*.py
+*.pdf
+relatorios_pdf/
+!index.html
